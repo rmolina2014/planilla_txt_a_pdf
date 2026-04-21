@@ -2,12 +2,13 @@ import streamlit as st
 import re
 import unicodedata
 import io
+import zipfile
 from collections import defaultdict
 from fpdf import FPDF
 
 st.set_page_config(page_title="Dividir Planillas por Zona", layout="wide")
 st.title("📄 Divisor de Planillas por Zona")
-st.write("Sube un archivo TXT de planillas para separar y generar PDFs por zona.")
+st.write("Sube un archivo de planillas para separar y generar PDFs por zona.")
 
 def normalizar_zona(s: str) -> str:
     s = unicodedata.normalize("NFKD", s or "").encode("ASCII", "ignore").decode()
@@ -37,7 +38,7 @@ MAPEO_ZONAS_NORM = {
     normalizar_zona("ZONA  Y"): "Zona Y",
 }
 
-uploaded_file = st.file_uploader("Elige un archivo .txt", type="txt")
+uploaded_file = st.file_uploader("Elige un archivo de planillas", type=None)
 
 if uploaded_file is not None:
     try:
@@ -78,6 +79,8 @@ if uploaded_file is not None:
             else:
                 st.success(f"Se encontraron {len(zonas)} zonas. Generando PDFs...")
 
+                pdf_files = []
+
                 for zona, lineas in zonas.items():
                     def safe_filename(s: str) -> str:
                         s = re.sub(r'[<>:\\"/\\|\?\*]+', '', (s or "").strip())
@@ -107,13 +110,21 @@ if uploaded_file is not None:
                         pdf_bytes = pdf_output.encode('latin-1')
 
                     nombre_pdf = f"Planillas_Sueldos_{safe_filename(zona)}_{Periodo}.pdf"
+                    pdf_files.append((nombre_pdf, pdf_bytes))
 
-                    st.download_button(
-                        label=f"📥 Descargar {nombre_pdf}",
-                        data=pdf_bytes,
-                        file_name=nombre_pdf,
-                        mime="application/pdf"
-                    )
+                zip_buffer = io.BytesIO()
+                with zipfile.ZipFile(zip_buffer, 'w', zipfile.ZIP_DEFLATED) as zf:
+                    for nombre_pdf, pdf_bytes in pdf_files:
+                        zf.writestr(nombre_pdf, pdf_bytes)
+
+                zip_bytes = zip_buffer.getvalue()
+
+                st.download_button(
+                    label="📥 Descargar ZIP con todos los PDFs",
+                    data=zip_bytes,
+                    file_name=f"Planillas_Sueldos_{Periodo}.zip",
+                    mime="application/zip"
+                )
 
                 st.info(f"✅ Proceso finalizado. Total zonas procesadas: {len(zonas)}")
 
